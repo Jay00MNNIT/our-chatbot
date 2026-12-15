@@ -8,7 +8,7 @@ load_dotenv()
 
 # The gateway URL is public (not a secret), so a default value is fine. 
 API_URL = os.getenv("API_URL", "https://free-llm-api-hra9.onrender.com/v1/chat")
-DOCS_URL = API_URL.replace("/v1/chat", "/docs")
+REGISTER_URL = "https://free-llm-api-hra9.onrender.com/"
 MAX_MESSAGES = 10
 
 
@@ -44,7 +44,10 @@ st.title("👽 My AI Chatbot")
 with st.sidebar:
     st.header("🔑 Your API key")
     api_key = st.text_input("Paste your key here", type="password")
-    st.markdown(f"No key? Open the [API docs]({DOCS_URL}) and use **POST /signup**.")
+    st.markdown(
+        f"No key? [Get a free key here]({REGISTER_URL}). "
+        "Enter your email, copy the key, and paste it above."
+    )
     st.caption("This app does not save your key.")
     st.caption("The first reply can take up to 50 seconds while the server wakes up.")
 
