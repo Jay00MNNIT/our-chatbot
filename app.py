@@ -6,15 +6,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-API_URL = os.getenv("API_URL")
-API_KEY = os.getenv("API_KEY")
+# The gateway URL is public (not a secret), so a default value is fine. 
+API_URL = os.getenv("API_URL", "https://free-llm-api-hra9.onrender.com/v1/chat")
+DOCS_URL = API_URL.replace("/v1/chat", "/docs")
 MAX_MESSAGES = 10
 
 
-def ask_gateway(messages):
+def ask_gateway(messages, api_key):
     response = requests.post(
         API_URL,
-        headers={"Authorization": f"Bearer {API_KEY}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json={
             "provider": "gemini",
             "messages": messages,
@@ -22,6 +23,8 @@ def ask_gateway(messages):
         },
         timeout=90,
     )
+    if response.status_code in (401, 403):
+        return None, "Your API key is missing or invalid. Please check it in the sidebar."
     if response.status_code == 429:
         return None, "Daily limit reached. Try again tomorrow."
     if response.status_code != 200:
@@ -29,22 +32,36 @@ def ask_gateway(messages):
     data = response.json()
     return data["choices"][0]["message"]["content"], None
 
+
 def clean(messages):
+    # remove the extra "elapsed" field before sending to the API 
     return [{"role": m["role"], "content": m["content"]} for m in messages]
+
 
 st.set_page_config(page_title="My AI Chatbot", page_icon="👽") 
 st.title("👽 My AI Chatbot")
 
+with st.sidebar:
+    st.header("🔑 Your API key")
+    api_key = st.text_input("Paste your key here", type="password")
+    st.markdown(f"No key? Open the [API docs]({DOCS_URL}) and use **POST /signup**.")
+    st.caption("This app does not save your key.")
+    st.caption("The first reply can take up to 50 seconds while the server wakes up.")
+
+if not api_key:
+    st.info("Enter your API key in the sidebar to start chatting. 🫵🏿")
+
 if "history" not in st.session_state:
     st.session_state.history = []
 
+# show old messages 
 for msg in st.session_state.history:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if "elapsed" in msg:
             st.caption(f"⏲️ {msg['elapsed']:.1f} s")
 
-user_input = st.chat_input("Type your message...")
+user_input = st.chat_input("Type your message...", disabled=not api_key)
 
 if user_input:
     st.session_state.history.append({"role": "user", "content": user_input})
@@ -55,14 +72,16 @@ if user_input:
         with st.spinner("Thinking... (the first reply can take up to 50 seconds)"):
             start = time.perf_counter()
             try:
-                reply, error = ask_gateway(st.session_state.history[-MAX_MESSAGES:])
+                reply, error = ask_gateway(clean
+                    (st.session_state.history[-MAX_MESSAGES:]), api_key
+                )
             except requests.RequestException as e:
                 reply, error = None, f"Connection problem: {e}"
             elapsed = time.perf_counter() - start
 
         if error:
             st.error(error)
-            st.session_state.history.pop()
+            st.session_state.history.pop()  # remove the failed message
         else:
             st.markdown(reply)
             st.caption(f"⏲️ {elapsed:.1f} s")
