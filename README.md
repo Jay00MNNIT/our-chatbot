@@ -2,7 +2,7 @@
 
 A simple chat web app that talks to my own LLM gateway, [free-llm-api](https://github.com/Jay00MNNIT/free-llm-api). Each user brings their own free API key, so usage limits work per user.
 
-**Live demo:**<YOUR-STREAMLIT-LINK>
+**Live demo:**https://github.com/Jay00MNNIT/our-chatbot.git
 
 ![Chatbot screenshot](docs/ai-chatbot.png)
 
