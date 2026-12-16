@@ -41,9 +41,28 @@ def clean(messages):
 st.set_page_config(page_title="My AI Chatbot", page_icon="👽") 
 st.title("👽 My AI Chatbot")
 
+if "api_key" not in st.session_state:
+    st.session_state.api_key = ""
+if "history" not in st.session_state:
+    st.session_state.history = []
+
 with st.sidebar:
     st.header("🔑 Your API key")
-    api_key = st.text_input("Paste your key here", type="password")
+    if st.session_state.api_key:
+        st.success("✅ Key accepted")
+        if st.button("Change key"):
+            st.session_state.api_key = ""
+            st.rerun()
+    else:
+        with st.form("key_form"):
+            key_input = st.text_input("Paste your key here", type="password")
+            accepted = st.form_submit_button("Accept")
+        if accepted:
+            if key_input.strip():
+                st.session_state.api_key = key_input.strip()
+                st.rerun()
+            else:
+                st.error("Please paste your key first.")
     st.markdown(
         f"No key? [Get a free key here]({REGISTER_URL}). "
         "Enter your email, copy the key, and paste it above."
@@ -51,11 +70,10 @@ with st.sidebar:
     st.caption("This app does not save your key.")
     st.caption("The first reply can take up to 50 seconds while the server wakes up.")
 
+api_key = st.session_state.api_key
+
 if not api_key:
     st.info("Enter your API key in the sidebar to start chatting. 🫵🏿")
-
-if "history" not in st.session_state:
-    st.session_state.history = []
 
 # show old messages 
 for msg in st.session_state.history:
