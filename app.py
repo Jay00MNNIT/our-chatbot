@@ -10,32 +10,40 @@ load_dotenv()
 API_URL = os.getenv("API_URL", "https://free-llm-api-hra9.onrender.com/v1/chat")
 REGISTER_URL = "https://free-llm-api-hra9.onrender.com/"
 MAX_MESSAGES = 10
+PROVIDERS = ["gemini", "groq"]
 
 
-def ask_gateway(messages, api_key):
+def ask_gateway(messages, api_key, provider):
     response = requests.post(
         API_URL,
         headers={"Authorization": f"Bearer {api_key}"},
         json={
-            "provider": "gemini",
+            "provider": provider,
             "messages": messages,
             "max_tokens": 2000,
         },
         timeout=90,
     )
     if response.status_code in (401, 403):
-        return None, "Your API key is missing or invalid. Please check it in the sidebar."
+        return None, None, "Your API key is missing or invalid. Click 'Change key' in the sidebar."
     if response.status_code == 429:
-        return None, "Daily limit reached. Try again tomorrow."
+        return None, None, "Daily limit reached. Try again tomorrow."
     if response.status_code != 200:
-        return None, f"Error {response.status_code}: {response.text}"
+        return None, None, f"Error {response.status_code}: {response.text}"
     data = response.json()
-    return data["choices"][0]["message"]["content"], None
+    reply = data["choices"][0]["message"]["content"]
+    return reply, data.get("served_by", ""), None
 
 
 def clean(messages):
-    # remove the extra "elapsed" field before sending to the API 
+    # keep only what the API needs (remove "elapsed" and "served_by") 
     return [{"role": m["role"], "content": m["content"]} for m in messages]
+
+def timing_text(msg):
+    text = f"🕰️ {msg['elapsed']:.1f} s"
+    if msg.get("served_by"):
+        text += f" . {msg['served_by']}"
+    return text
 
 
 st.set_page_config(page_title="My AI Chatbot", page_icon="👽") 
@@ -67,20 +75,29 @@ with st.sidebar:
         f"No key? [Get a free key here]({REGISTER_URL}). "
         "Enter your email, copy the key, and paste it above."
     )
-    st.caption("This app does not save your key.")
+
+    st.divider()
+    provider = st.selectbox("AI provider", PROVIDERS)
+    st.caption("If the chosen provider fails, the server tries the other one.")
+    if st.button("📝 New chat", disabled=not st.session_state.history):
+        st.session_state.history = []
+        st.rerun()
+
+    st.divider()
+    st.caption("Your key is kept only for this session.")
     st.caption("The first reply can take up to 50 seconds while the server wakes up.")
 
 api_key = st.session_state.api_key
 
 if not api_key:
-    st.info("Enter your API key in the sidebar to start chatting. 🫵🏿")
+    st.info("Enter your API key in the sidebar to start chatting. 👈🏻")
 
 # show old messages 
 for msg in st.session_state.history:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if "elapsed" in msg:
-            st.caption(f"⏲️ {msg['elapsed']:.1f} s")
+            st.caption(timing_text(msg))
 
 user_input = st.chat_input("Type your message...", disabled=not api_key)
 
@@ -93,19 +110,23 @@ if user_input:
         with st.spinner("Thinking... (the first reply can take up to 50 seconds)"):
             start = time.perf_counter()
             try:
-                reply, error = ask_gateway(clean
-                    (st.session_state.history[-MAX_MESSAGES:]), api_key
+                reply, served_by, error = ask_gateway(
+                    clean(st.session_state.history[-MAX_MESSAGES:]), api_key, provider
                 )
             except requests.RequestException as e:
-                reply, error = None, f"Connection problem: {e}"
+                reply, served_by, error = None, None, f"Connection problem: {e}"
             elapsed = time.perf_counter() - start
 
         if error:
             st.error(error)
             st.session_state.history.pop()  # remove the failed message
         else:
+            new_msg = {
+                "role": "assistant",
+                "content": reply,
+                "elapsed": elapsed,
+                "served_by": served_by,
+            }
             st.markdown(reply)
-            st.caption(f"⏲️ {elapsed:.1f} s")
-            st.session_state.history.append(
-                {"role": "assistant", "content": reply, "elapsed": elapsed}
-            )
+            st.caption(timing_text(new_msg))
+            st.session_state.history.append(new_msg)
